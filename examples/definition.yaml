@@ -1,0 +1,30 @@
+version: 1
+name: competitor-research
+description: Example research deliverables
+artifacts:
+  competitor:
+    suffixes: [.competitor.json, .competitor.yaml]
+    min_count: 1
+    schema:
+      type: object
+      required: [name, url]
+      properties:
+        name: {type: string}
+        url: {type: string}
+  observation:
+    suffixes: [.observation.jsonl, .observation.ndjson]
+    min_count: 1
+    schema:
+      type: object
+      required: [description, source_url]
+      properties:
+        description: {type: string}
+        source_url: {type: string}
+  report:
+    suffixes: [.report.md]
+    min_count: 1
+    max_count: 1
+  screenshot:
+    suffixes: [.screenshot.png, .screenshot.jpg]
+  dataset:
+    suffixes: [.dataset.parquet]
