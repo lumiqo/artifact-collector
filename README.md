@@ -16,8 +16,25 @@ CGO_ENABLED=0 go build
 ./artifact-collector scan examples/artifacts -d examples/definition.yaml --json
 ```
 
-`scan <directory>` requires `--definition <file>` (alias `-d`). Flags may appear
-before or after the directory. Use `--verbose` to list valid files in the text
+`scan` takes a directory argument and a `--definition <file>` option (alias
+`-d`). Flags may appear before or after the directory. An explicit path takes
+precedence over its environment variable. At startup the CLI fills each omitted
+path independently from `LUMIQO_ARTIFACT_DIR` and
+`LUMIQO_ARTIFACT_DEFINITION`, respectively.
+
+```sh
+export LUMIQO_ARTIFACT_DIR="$PWD/examples/artifacts"
+export LUMIQO_ARTIFACT_DEFINITION="$PWD/examples/definition.yaml"
+./artifact-collector scan
+./artifact-collector
+./artifact-collector --json
+./artifact-collector scan examples/artifacts --json
+```
+
+If a required path is missing or empty, the CLI reports it on stderr and exits
+with code 2 before scanning. Use `--help` or `scan --help` for usage.
+
+Use `--verbose` to list valid files in the text
 report, and `--max-errors N` to set the global detailed diagnostic limit.
 The default is 20. Set it to 0 to keep only result summaries and error counts.
 

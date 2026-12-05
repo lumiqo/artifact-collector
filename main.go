@@ -15,14 +15,24 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	const usage = "Usage: artifact-collector scan <directory> --definition <file> [--json] [--verbose] [--max-errors N]"
+	const (
+		dirEnv = "LUMIQO_ARTIFACT_DIR"
+		defEnv = "LUMIQO_ARTIFACT_DEFINITION"
+		usage  = "Usage: artifact-collector scan [<directory>] [--definition <file>] [--json] [--verbose] [--max-errors N]\n" +
+			"       artifact-collector [--json] [--verbose] [--max-errors N]\n" +
+			"Omitted directory and definition paths use " + dirEnv + " and " + defEnv + ", respectively."
+	)
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	if len(args) == 0 || args[0] != "scan" {
-		fmt.Fprintln(stderr, usage)
-		return 2
+	if len(args) > 0 {
+		if args[0] == "scan" {
+			args = args[1:]
+		} else if !strings.HasPrefix(args[0], "-") {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
 	}
 
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
@@ -35,7 +45,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	asJSON := flags.Bool("json", false, "Print a JSON manifest")
 	verbose := flags.Bool("verbose", false, "Show details for valid files")
 	limit := flags.Int("max-errors", 20, "Maximum detailed errors across the scan")
-	args = args[1:]
 	// flag stops at the first positional argument. Parse again after each
 	// positional so options can appear on either side of the directory.
 	for len(args) > 0 {
@@ -69,8 +78,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 		directory, hasDirectory = args[0], true
 		args = args[1:]
 	}
-	if directory == "" || definitionPath == "" || *limit < 0 {
-		fmt.Fprintln(stderr, usage)
+	if *limit < 0 {
+		fmt.Fprintln(stderr, "--max-errors must be non-negative")
+		return 2
+	}
+	if !hasDirectory {
+		directory = os.Getenv(dirEnv)
+	}
+	var hasDefinition bool
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "definition" || f.Name == "d" {
+			hasDefinition = true
+		}
+	})
+	if !hasDefinition {
+		definitionPath = os.Getenv(defEnv)
+	}
+	if directory == "" {
+		fmt.Fprintf(stderr, "Missing scan directory. Pass a non-empty directory argument or set %s.\n", dirEnv)
+	}
+	if definitionPath == "" {
+		fmt.Fprintf(stderr, "Missing Artifact Set definition. Pass a non-empty --definition (or -d) or set %s.\n", defEnv)
+	}
+	if directory == "" || definitionPath == "" {
 		return 2
 	}
 	def, err := loadDefinition(definitionPath)

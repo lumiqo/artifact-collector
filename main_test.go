@@ -268,6 +268,7 @@ artifacts:
 }
 
 func TestIOAndCLIExitCodes(t *testing.T) {
+	t.Setenv("LUMIQO_ARTIFACT_DEFINITION", "")
 	dir := t.TempDir()
 	def := writeFixture(t, t.TempDir(), "def.yaml", exampleDefinition)
 	link := filepath.Join(t.TempDir(), "dir-link")
@@ -286,6 +287,80 @@ func TestIOAndCLIExitCodes(t *testing.T) {
 	} {
 		if code, out, _ := invoke(args...); code != 2 || out != "" {
 			t.Fatalf("bad flags %v produced exit %d and stdout %q", args, code, out)
+		}
+	}
+}
+
+func TestScanEnvironment(t *testing.T) {
+	dir, config := t.TempDir(), t.TempDir()
+	def := writeFixture(t, config, "def.yaml", exampleDefinition)
+	writeFixture(t, dir, "a.record.json", `{"name":"A"}`)
+	writeFixture(t, dir, "b.blob", "")
+	writeFixture(t, dir, "c.raw", "")
+	missing := filepath.Join(config, "missing")
+	dirEnv, defEnv := "LUMIQO_ARTIFACT_DIR", "LUMIQO_ARTIFACT_DEFINITION"
+	t.Setenv(dirEnv, "")
+	t.Setenv(defEnv, "")
+	_, wantJSON := scanJSON(t, 0, dir, def)
+
+	for _, tc := range []struct {
+		name, envDir, envDef string
+		args                 []string
+	}{
+		{"environment only", dir, def, []string{"scan", "--json"}},
+		{"implicit scan JSON", dir, def, []string{"--json"}},
+		{"explicit paths override both", missing, missing, []string{"scan", "--definition", def, dir, "--json"}},
+		{"directory supplied", missing, def, []string{"scan", dir, "--json"}},
+		{"definition supplied", dir, missing, []string{"scan", "-d", def, "--json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(dirEnv, tc.envDir)
+			t.Setenv(defEnv, tc.envDef)
+			if code, out, err := invoke(tc.args...); code != 0 || out != wantJSON || err != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, err)
+			}
+		})
+	}
+
+	t.Setenv(dirEnv, dir)
+	t.Setenv(defEnv, def)
+	for _, args := range [][]string{nil, {"scan"}} {
+		if code, out, err := invoke(args...); code != 0 || !strings.Contains(out, "PASS") || err != "" {
+			t.Fatalf("invocation %q: exit %d, stdout %q, stderr %q", args, code, out, err)
+		}
+	}
+	if code, out, err := invoke("--verbose", "--max-errors", "0"); code != 0 || !strings.Contains(out, "OK") || err != "" {
+		t.Fatalf("implicit scan with options: exit %d, stdout %q, stderr %q", code, out, err)
+	}
+
+	writeFixture(t, dir, "a.record.json", `{}`)
+	if code, out, err := invoke("--json"); code != 1 || !json.Valid([]byte(out)) || err != "" {
+		t.Fatalf("invalid artifact: exit %d, stdout %q, stderr %q", code, out, err)
+	}
+	for _, args := range [][]string{{"scan", ""}, {"scan", "--definition="}, {"scan", "-d", ""}} {
+		if code, out, err := invoke(args...); code != 2 || out != "" || err == "" {
+			t.Fatalf("explicit empty path %q: exit %d, stdout %q, stderr %q", args, code, out, err)
+		}
+	}
+
+	if err := os.Unsetenv(dirEnv); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, err := invoke("scan"); code != 2 || out != "" || !strings.Contains(err, dirEnv) || strings.Contains(err, defEnv) {
+		t.Fatalf("missing directory: exit %d, stdout %q, stderr %q", code, out, err)
+	}
+	if err := os.Unsetenv(defEnv); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, err := invoke("scan", dir); code != 2 || out != "" || !strings.Contains(err, defEnv) || strings.Contains(err, dirEnv) {
+		t.Fatalf("missing definition: exit %d, stdout %q, stderr %q", code, out, err)
+	}
+	if code, out, err := invoke("--json"); code != 2 || out != "" || !strings.Contains(err, dirEnv) || !strings.Contains(err, defEnv) {
+		t.Fatalf("both paths missing: exit %d, stdout %q, stderr %q", code, out, err)
+	}
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"scan", "--help"}} {
+		if code, out, err := invoke(args...); code != 0 || !strings.Contains(out+err, "Usage:") || !strings.Contains(out+err, defEnv) {
+			t.Fatalf("help %q: exit %d, stdout %q, stderr %q", args, code, out, err)
 		}
 	}
 }
