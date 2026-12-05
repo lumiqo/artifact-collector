@@ -292,16 +292,23 @@ func TestIOAndCLIExitCodes(t *testing.T) {
 }
 
 func TestScanEnvironment(t *testing.T) {
-	dir, config := t.TempDir(), t.TempDir()
-	def := writeFixture(t, config, "def.yaml", exampleDefinition)
+	repo := t.TempDir()
+	dir := filepath.Join(repo, "results", "42")
+	def := writeFixture(t, repo, ".lumiqo/artifacts/research-v2.yaml", exampleDefinition)
+	other := writeFixture(t, repo, ".lumiqo/artifacts/other.yaml", strings.Replace(exampleDefinition, "name: test artifacts", "name: other", 1))
+	t.Setenv("LUMIQO_ISSUE_NUMBER", "42")
+	t.Setenv("LUMIQO_REPOSITORY", "test/research")
 	writeFixture(t, dir, "a.record.json", `{"name":"A"}`)
 	writeFixture(t, dir, "b.blob", "")
 	writeFixture(t, dir, "c.raw", "")
-	missing := filepath.Join(config, "missing")
+	missing := filepath.Join(repo, "missing")
 	dirEnv, defEnv := "LUMIQO_ARTIFACT_DIR", "LUMIQO_ARTIFACT_DEFINITION"
 	t.Setenv(dirEnv, "")
 	t.Setenv(defEnv, "")
+	t.Setenv("LUMIQO_ARTIFACT_TYPE", "")
 	_, wantJSON := scanJSON(t, 0, dir, def)
+	_, otherJSON := scanJSON(t, 0, dir, other)
+	t.Setenv("LUMIQO_ARTIFACT_TYPE", "research-v2")
 
 	for _, tc := range []struct {
 		name, envDir, envDef string
@@ -324,6 +331,9 @@ func TestScanEnvironment(t *testing.T) {
 
 	t.Setenv(dirEnv, dir)
 	t.Setenv(defEnv, def)
+	if code, out, err := invoke("scan", "--definition", other, "--json"); code != 0 || out != otherJSON || out == wantJSON || err != "" {
+		t.Fatalf("override with worker environment: exit %d, stdout %q, stderr %q", code, out, err)
+	}
 	for _, args := range [][]string{nil, {"scan"}} {
 		if code, out, err := invoke(args...); code != 0 || !strings.Contains(out, "PASS") || err != "" {
 			t.Fatalf("invocation %q: exit %d, stdout %q, stderr %q", args, code, out, err)

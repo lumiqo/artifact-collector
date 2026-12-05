@@ -20,7 +20,10 @@ CGO_ENABLED=0 go build
 `-d`). Flags may appear before or after the directory. An explicit path takes
 precedence over its environment variable. At startup the CLI fills each omitted
 path independently from `LUMIQO_ARTIFACT_DIR` and
-`LUMIQO_ARTIFACT_DEFINITION`, respectively.
+`LUMIQO_ARTIFACT_DEFINITION`, respectively. For a typed Lumiqo Worker issue,
+these point to `results/<issue_number>/` and `.lumiqo/artifacts/<type>.yaml`
+in the issue repository. The CLI selects the definition by path and ignores
+the Worker's `LUMIQO_ARTIFACT_TYPE` metadata.
 
 ```sh
 export LUMIQO_ARTIFACT_DIR="$PWD/examples/artifacts"
